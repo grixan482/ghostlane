@@ -20,7 +20,9 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
-      - name: Install Android API 37
-        run: sdkmanager "platforms;android-37"
+      - name: Install the SDK packages used by the project checks
+        run: |
+          sdkmanager --list | grep 'platforms;android-3' | head -30
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - name: Compile the Android shared UI and VPN service
         run: ./gradlew :sharedUI:compileAndroidMain --stacktrace
