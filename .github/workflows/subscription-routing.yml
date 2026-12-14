@@ -20,7 +20,7 @@ jobs:
         include:
           - runner: ubuntu-latest
             name: Routing tests
-          - runner: macos-latest
+          - runner: xcode-27
             name: iOS Kotlin
     runs-on: ${{ matrix.runner }}
     name: ${{ matrix.name }}
@@ -29,6 +29,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Select the project's Xcode
+        if: runner.os == 'macOS'
+        uses: ./.github/actions/select-xcode
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -54,6 +57,4 @@ jobs:
           PY
       - name: Compile the iOS target
         if: runner.os == 'macOS'
-        run: |
-          xcodebuild -version
-          ./gradlew :sharedUI:compileKotlinIosArm64 --stacktrace
+        run: ./gradlew :sharedUI:compileKotlinIosArm64 --stacktrace
