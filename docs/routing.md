@@ -20,7 +20,9 @@ On Android, iOS and desktop, an HTTPS server list can supply a Happ routing
 profile. Settings → Routing shows the selected list's profile and lets you
 switch it off for that list. When enabled, the profile adds rules and can
 select a supported mode for the connection. Your own rules take priority
-for the same domain or prefix. Changing the switch restarts an active tunnel.
+even when the list contains a broader domain or prefix. The Rust core checks
+the provider's [ordered rules](providers.md#routing-you-can-send-with-a-list)
+before the mode's lists. Changing the switch restarts an active tunnel.
 
 The lists ship inside the app and are pinned by hash, so no mode needs anything
 from the network to start working; on the networks they are for, the lists are
@@ -32,6 +34,11 @@ whole address ranges of some large services, so other sites hosted there ride
 the tunnel too.
 
 ## Where it applies
+
+An olcRTC room running without the Rust core accepts only a list of direct
+destinations. It cannot block traffic. If an earlier tunnel or block rule
+overlaps a direct rule from the provider, the room leaves that direct rule
+out entirely. Regional lists still have the limitations below.
 
 | Platform | What applies |
 | --- | --- |

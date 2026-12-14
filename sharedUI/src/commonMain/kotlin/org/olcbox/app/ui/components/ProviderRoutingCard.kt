@@ -35,7 +35,8 @@ data class ProviderRoutingCard(
     /** Items of the profile the app does not follow. */
     val dropped: Int,
     /** The user's own switch for this list. */
-    val on: Boolean
+    val on: Boolean,
+    val block: Int = 0
 )
 
 /**
@@ -69,6 +70,7 @@ internal fun providerRoutingCardFor(
         modeNotOffered = planMode != null && planMode !in offered,
         direct = (added.directRules.size - routing.directRules.size).coerceAtLeast(0),
         tunnel = (added.tunnelRules.size - routing.tunnelRules.size).coerceAtLeast(0),
+        block = added.orderedRules?.block.orEmpty().size,
         dropped = plan.dropped,
         on = settings.providerRoutingOn(subscriptionUrl)
     )

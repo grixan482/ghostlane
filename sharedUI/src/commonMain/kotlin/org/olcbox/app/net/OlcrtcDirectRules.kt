@@ -1,5 +1,7 @@
 package org.olcbox.app.net
 
+import org.olcbox.app.data.model.RouteAction
+
 /**
  * A bypass region's rules in the form the olcRTC engine takes them: one rule
  * per line, `domain:`/`full:` for names and CIDR prefixes for addresses — the
@@ -38,9 +40,32 @@ object OlcrtcDirectRules {
         }
     }
 
-    /** The user's direct rules alone, or [NONE] when there are none. */
+    /** A direct-only engine cannot carve a subdomain or subnet out of a broader bypass.
+     * Omit that bypass when an earlier group needs the exception. Blocks go through the
+     * room since the engine has no way to reject a connection.
+     */
+    private fun CustomRules.bypasses(): List<RoutingRule> {
+        val excluded = mutableListOf<RoutingRule>()
+        val bypasses = mutableListOf<RoutingRule>()
+        for (group in groups) {
+            if (group.action == RouteAction.Direct) {
+                bypasses += group.rules.filter { rule -> excluded.none { overlaps(rule, it) } }
+            } else {
+                excluded += group.rules
+            }
+        }
+        return bypasses
+    }
+
+    private fun overlaps(a: RoutingRule, b: RoutingRule): Boolean = when {
+        a is RoutingRule.Domain && b is RoutingRule.Domain ->
+            a.name == b.name || a.name.endsWith(".${b.name}") || b.name.endsWith(".${a.name}")
+        a is RoutingRule.Cidr && b is RoutingRule.Cidr -> a.isWithin(b) || b.isWithin(a)
+        else -> false
+    }
+
     fun customOnly(custom: CustomRules): String =
-        engineLines(custom.direct).takeIf { it.isNotEmpty() }?.joinToString("\n", postfix = "\n") ?: NONE
+        engineLines(custom.bypasses()).takeIf { it.isNotEmpty() }?.joinToString("\n", postfix = "\n") ?: NONE
 
     /**
      * A region's rules with the user's own: their direct rules added, and the region's
@@ -49,13 +74,13 @@ object OlcrtcDirectRules {
      * region entry; a name under a whole-TLD entry (`domain:ru`) stays direct in rooms.
      */
     fun text(lists: XrayGeodata.Lists, custom: CustomRules): String {
-        val tunnel = custom.tunnel.domains
+        val tunnel = custom.tunnel.domains + custom.block.domains
         fun carved(rule: String): Boolean {
             val name = rule.substringAfter(':')
             return tunnel.any { name == it || name.endsWith(".$it") }
         }
         return (
-            XrayConfig.PRIVATE_RANGES + engineLines(custom.direct) +
+            XrayConfig.PRIVATE_RANGES + engineLines(custom.bypasses()) +
                 lists.domains.filter { engineTakes(it) && !carved(it) } + lists.cidrs
             ).joinToString("\n", postfix = "\n")
     }

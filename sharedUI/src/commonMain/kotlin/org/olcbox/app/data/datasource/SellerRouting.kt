@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import org.olcbox.app.data.model.ProviderRoutingPlan
+import org.olcbox.app.data.model.RouteAction
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.net.RoutingRule
 import org.olcbox.app.net.XrayConfig
@@ -152,7 +153,10 @@ private fun RoutingRule.Cidr.tooWide(): Boolean = prefixLength < if (isIpv6) 16 
 private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRoutingPlan? {
     val directItems = itemsOf(profile, "DirectSites") + itemsOf(profile, "DirectIp")
     val proxyItems = itemsOf(profile, "ProxySites") + itemsOf(profile, "ProxyIp")
-    var dropped = itemsOf(profile, "BlockSites").size + itemsOf(profile, "BlockIp").size
+    val blockItems = itemsOf(profile, "BlockSites") + itemsOf(profile, "BlockIp")
+    val rawOrder = profile["RouteOrder"] ?: profile["routeOrder"]
+    val order = RouteAction.parseOrder((rawOrder as? JsonPrimitive)?.content.orEmpty())
+    var dropped = 0
 
     val directSets = directItems.mapNotNull(::setName)
     val proxySets = proxyItems.mapNotNull(::setName)
@@ -178,13 +182,18 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
         dropped++
     }
 
-    val tunnel = ArrayList<String>()
+    val block = linkedSetOf<String>()
+    for (item in blockItems) {
+        val rule = if (order.isEmpty() || setName(item) != null) null else plainRule(item)
+        if (rule == null) dropped++ else block.add(rule.text)
+    }
+    val tunnel = linkedSetOf<String>()
     for (item in proxyItems) {
         if (setName(item) != null) continue
         val rule = plainRule(item)
-        if (rule == null) dropped++ else if (rule.text !in tunnel) tunnel.add(rule.text)
+        if (rule == null) dropped++ else tunnel.add(rule.text)
     }
-    val direct = ArrayList<String>()
+    val direct = linkedSetOf<String>()
     val ownTopLevel: Set<String> = mode?.let { REGION_TOP_LEVEL[it] } ?: emptySet()
     for (item in directItems) {
         if (setName(item) != null) continue
@@ -204,12 +213,24 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
                 continue
             }
         }
-        if (rule.text in tunnel || rule.text in direct) continue
         direct.add(rule.text)
     }
     if (mode == null && direct.isEmpty() && tunnel.isEmpty() && localNetwork) direct.addAll(LOCAL_NETWORK)
+    // Resolve exact duplicates before capping. A discarded proxy rule must not become a bypass.
+    val claimed = mutableSetOf<String>()
+    for (action in order.ifEmpty { listOf(RouteAction.Proxy, RouteAction.Direct) }) {
+        val items = when (action) {
+            RouteAction.Block -> block
+            RouteAction.Proxy -> tunnel
+            RouteAction.Direct -> direct
+        }
+        items.removeAll(claimed)
+        claimed.addAll(items)
+        dropped += maxOf(0, items.size - ProviderRoutingPlan.MAX_RULES)
+    }
     val cap = ProviderRoutingPlan.MAX_RULES
-    dropped += maxOf(0, direct.size - cap) + maxOf(0, tunnel.size - cap)
-    if (mode == null && direct.isEmpty() && tunnel.isEmpty() && dropped == 0) return null
-    return ProviderRoutingPlan(mode = mode, direct = direct.take(cap), tunnel = tunnel.take(cap), dropped = dropped)
+    return ProviderRoutingPlan(
+        mode = mode, direct = direct.take(cap), tunnel = tunnel.take(cap), dropped = dropped,
+        block = block.take(cap), order = order
+    ).takeUnless { it.isEmpty() }
 }

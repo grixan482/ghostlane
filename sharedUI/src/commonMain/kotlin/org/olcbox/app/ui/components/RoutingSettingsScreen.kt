@@ -36,6 +36,7 @@ import multiplatform_app.sharedui.generated.resources.region_global
 import multiplatform_app.sharedui.generated.resources.region_iran
 import multiplatform_app.sharedui.generated.resources.region_russia
 import multiplatform_app.sharedui.generated.resources.routing_lists_note
+import multiplatform_app.sharedui.generated.resources.routing_provider_block
 import multiplatform_app.sharedui.generated.resources.routing_provider_direct
 import multiplatform_app.sharedui.generated.resources.routing_provider_dropped
 import multiplatform_app.sharedui.generated.resources.routing_provider_mode
@@ -269,6 +270,7 @@ private fun ProviderRoutingCardView(card: ProviderRoutingCard, enabled: Boolean,
                 if (card.modeNotOffered) ProviderRoutingLine(stringResource(Res.string.routing_provider_mode_not_offered))
                 if (card.direct > 0) ProviderRoutingLine(stringResource(Res.string.routing_provider_direct, card.direct))
                 if (card.tunnel > 0) ProviderRoutingLine(stringResource(Res.string.routing_provider_tunnel, card.tunnel))
+                if (card.block > 0) ProviderRoutingLine(stringResource(Res.string.routing_provider_block, card.block))
                 if (card.dropped > 0) ProviderRoutingLine(stringResource(Res.string.routing_provider_dropped, card.dropped))
             }
         }

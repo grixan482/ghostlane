@@ -1,5 +1,7 @@
 package org.olcbox.app.net
 
+import org.olcbox.app.data.model.ProviderRoutingPlan
+import org.olcbox.app.data.model.RouteAction
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
 
@@ -68,20 +70,42 @@ sealed interface Routing {
     }
 }
 
-/**
- * The user's own rules, parsed: [direct] goes straight out and [tunnel] rides the
- * tunnel, whatever the policy's lists say. An entry is in one of them only.
- */
-data class CustomRules(val direct: List<RoutingRule>, val tunnel: List<RoutingRule>) {
-    val isEmpty: Boolean get() = direct.isEmpty() && tunnel.isEmpty()
+/** Keep the user's groups ahead of the provider's, even when a broader rule comes later. */
+data class CustomRules(val groups: List<Group>) {
+    data class Group(val action: RouteAction, val rules: List<RoutingRule>)
+
+    private fun rulesFor(action: RouteAction) = groups.filter { it.action == action }.flatMap { it.rules }
+    val direct = rulesFor(RouteAction.Direct)
+    val tunnel = rulesFor(RouteAction.Proxy)
+    val block = rulesFor(RouteAction.Block)
+    val isEmpty: Boolean get() = groups.isEmpty()
 
     companion object {
-        val NONE = CustomRules(emptyList(), emptyList())
+        val NONE = CustomRules(emptyList())
 
-        /** From the stored texts; the tunnel list wins an entry both claim, as the screen does. */
-        fun of(direct: List<String>, tunnel: List<String>): CustomRules {
+        /** Older profiles prefer proxy for identical entries, but emit direct before proxy. */
+        fun of(direct: List<String>, tunnel: List<String>, plan: ProviderRoutingPlan? = null): CustomRules {
             val tunnelRules = RoutingRule.parseAll(tunnel)
-            return CustomRules(RoutingRule.parseAll(direct) - tunnelRules.toSet(), tunnelRules)
+            val claimed = mutableSetOf<RoutingRule>()
+            val groups = mutableListOf<Group>()
+            fun add(action: RouteAction, rules: List<RoutingRule>) {
+                val remaining = rules.filter { claimed.add(it) }
+                if (remaining.isNotEmpty()) groups.add(Group(action, remaining))
+            }
+            add(RouteAction.Direct, RoutingRule.parseAll(direct) - tunnelRules.toSet())
+            add(RouteAction.Proxy, tunnelRules)
+            if (plan != null) {
+                val order = plan.order.ifEmpty { listOf(RouteAction.Direct, RouteAction.Proxy) }
+                for (action in order) {
+                    val texts = when (action) {
+                        RouteAction.Direct -> plan.direct
+                        RouteAction.Proxy -> plan.tunnel
+                        RouteAction.Block -> plan.block
+                    }
+                    add(action, RoutingRule.parseAll(texts))
+                }
+            }
+            return CustomRules(groups)
         }
     }
 }
@@ -151,7 +175,7 @@ fun RoutingSettings.toRules(ruleSetDir: String, directDns: DirectDns): Routing.R
         ruleSetDir = ruleSetDir,
         directDns = directDns,
         policy = mode.policy(),
-        custom = CustomRules.of(directRules, tunnelRules)
+        custom = orderedRules ?: CustomRules.of(directRules, tunnelRules)
     )
 
 /**

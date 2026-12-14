@@ -355,6 +355,7 @@
     <string name="routing_iran_summary">Iranian destinations and your local network connect directly. Other traffic uses the VPN.</string>
     <string name="routing_iran_title">Bypass Iran</string>
     <string name="routing_lists_note">Regional site and IP lists are bundled for offline use. Local destinations go directly; other traffic and DNS use the VPN. Changes reconnect the tunnel.</string>
+    <string name="routing_provider_block">Block rules (requires the Rust core): %1$d</string>
     <string name="routing_provider_direct">Rules sent direct: %1$d</string>
     <string name="routing_provider_dropped">Rules not followed here: %1$d</string>
     <string name="routing_provider_mode">Mode: %1$s</string>

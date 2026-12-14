@@ -2,6 +2,8 @@ package org.olcbox.app.data.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
+import org.olcbox.app.net.CustomRules
 import org.olcbox.app.net.RoutingRule
 
 /** What leaves through the tunnel. */
@@ -109,11 +111,15 @@ data class RoutingSettings(
      * persisted copy, read at every start.
      */
     @SerialName("kill_switch")
-    val killSwitch: Boolean = false
+    val killSwitch: Boolean = false,
+    /** Only present at tunnel start. The provider's order is stored with the list. */
+    @Transient
+    val orderedRules: CustomRules? = null
 ) {
-    /** Whether anything here asks for rules at all: a mode other than Global, or a rule of your own. */
+    /** A block-only profile also needs a config under Global. */
     val needsRules: Boolean
-        get() = mode != RoutingMode.Global || directRules.isNotEmpty() || tunnelRules.isNotEmpty()
+        get() = mode != RoutingMode.Global || directRules.isNotEmpty() || tunnelRules.isNotEmpty() ||
+            !orderedRules?.block.isNullOrEmpty()
 
     /** [rule] in the direct list, and out of the tunnel list: an entry lives in one list. */
     fun withDirectRule(rule: RoutingRule): RoutingSettings =
@@ -142,12 +148,12 @@ fun RoutingSettings.withProviderPlan(
     offered: List<RoutingMode> = RoutingMode.entries
 ): RoutingSettings {
     if (plan == null || !on) return this
-    val ownDirect = directRules.toSet()
-    val ownTunnel = tunnelRules.toSet()
+    val rules = CustomRules.of(directRules, tunnelRules, plan)
     return copy(
         mode = plan.mode?.takeIf { it in offered } ?: mode,
-        directRules = (directRules + plan.direct.filter { it !in ownTunnel }).distinct(),
-        tunnelRules = (tunnelRules + plan.tunnel.filter { it !in ownDirect }).distinct()
+        directRules = rules.direct.map { it.text },
+        tunnelRules = rules.tunnel.map { it.text },
+        orderedRules = rules
     )
 }
 
@@ -191,6 +197,8 @@ fun LocationBundleV4.providerRoutingLogLine(entry: LocationEntry?, started: Rout
     }
     val direct = (started.directRules.size - routing.directRules.size).coerceAtLeast(0)
     val tunnel = (started.tunnelRules.size - routing.tunnelRules.size).coerceAtLeast(0)
+    val blocked = started.orderedRules?.block.orEmpty().size
     return "The list's routing plan: $mode; $direct direct and $tunnel tunnel rules added" +
+        (if (blocked > 0) "; $blocked block rules" else "") +
         if (plan.dropped > 0) "; ${plan.dropped} of its items are not carried" else ""
 }

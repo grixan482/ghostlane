@@ -2195,7 +2195,7 @@ class OlcboxVpnService : VpnService() {
             // when Android reports no usable resolver.
             directDns = DirectDns.Servers(upstreamDnsAddresses(upstream))
         )
-        val own = routing.custom.direct.size + routing.custom.tunnel.size
+        val own = routing.custom.groups.sumOf { it.rules.size }
         val whose = if (providerRoutingLog == null) "of the user's" else "of the user's and the list's"
         addLog("Routing: ${routingMode.hubSummary()}" + if (own > 0) ", $own rules $whose" else "")
         providerRoutingLog?.let { addLog(it) }

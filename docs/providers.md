@@ -75,15 +75,19 @@ The app reads the profile into a plan of its own and keeps it with the list. It 
 | --- | --- |
 | A region's sets in the direct lists, with `GlobalProxy` true: `geosite:category-ru` or `geoip:ru`, `geosite:category-ir` or `geoip:ir`, `geosite:cn`, `geosite:geolocation-cn` or `geoip:cn` | Takes the app's own bypass mode for Russia, Iran or China. Sets of two regions at once name no mode. |
 | Only Re:filter's sets (`geosite:refilter`, `geoip:refilter`) in the proxy lists, with `GlobalProxy` false | Takes the "only blocked sites" mode. |
-| Plain domains and address ranges, with or without `domain:` | Become the list's own rules, direct or through the tunnel, at most 100 of each. A rule that is in both lists goes through the tunnel. |
+| Plain domains and address ranges in `DirectSites`, `DirectIp`, `ProxySites` and `ProxyIp` | The list can add up to 100 direct and 100 tunnel rules. A domain includes its subdomains. |
+| `RouteOrder` (also `routeOrder`) | List all three groups separated by hyphens, e.g. `block-proxy-direct`. The first matching group wins for both traffic and DNS names. Repeated groups count once. |
+| `BlockSites` and `BlockIp` with a valid order | Up to 100 plain domains and address ranges combined. The Rust core drops matching traffic and refuses DNS queries for blocked names. |
 | Private and local ranges, `geosite:private`, `geoip:private` | No rule of their own under a mode or beside another rule: the app then sends every private range direct by itself. When they are all the profile leaves, the plan keeps the local network direct (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), so it holds for a customer who sends everything through the tunnel too. |
 | A region's whole top-level name in the direct lists, when that region's mode is taken: `domain:ru`, `domain:ir`, `domain:cn` | Nothing to add: the mode's own lists take every name under it. Anywhere else a whole top-level name is not followed. |
-| Block lists, `full:`, `keyword:` and `regexp:` items, a direct range wider than a /8 (in IPv6, wider than a /16), any other set name, and rules past the 100th | Not followed. The routing screen says how many were left out. |
-| DNS settings, the hosts table, `FakeDNS`, `DomainStrategy`, `RouteOrder`, the geo file addresses | Not read. |
+| `full:`, `keyword:` and `regexp:` items, a direct range wider than a /8 (in IPv6, wider than a /16), any other set name, and rules past each group's limit | Not followed. The routing screen says how many were left out. |
+| DNS settings, the hosts table, `FakeDNS`, `DomainStrategy`, the geo file addresses | Not read. |
 
-The user's own rules win: a rule of the plan that the customer sent the other way is left out, and the customer's own mode stays when the plan names none, or names one the device does not have. The customer sees the plan on the routing screen under "From your provider", with the list's name, and can switch the list's routing off. The plan never changes what the customer saved: it is added only when the tunnel starts.
+The core keeps its existing local network routes first, then checks personal rules, the profile's plain rules and finally the mode's bundled lists. For example, with `pay.example.org` in `ProxySites` and `example.org` in `DirectSites`, `block-proxy-direct` tunnels the payment site. With `block-direct-proxy` it goes direct. A personal tunnel rule for the payment site wins in both cases.
 
-Android and the desktop apps apply it. On iPhone the app keeps the plan and does not apply it.
+If the order is missing, incomplete or unknown, earlier behaviour applies within the profile. Proxy wins identical entries, direct rules precede proxy rules for other overlaps, and block items count as omitted. Refresh a previously saved list to import its order.
+
+Android, iOS and desktop apply the plan when a tunnel starts, subject to [platform and room limits](routing.md#where-it-applies). The customer's own mode stays when the plan names none or names one the device does not offer. Customers can switch the plan off under "From your provider" without changing their personal rules.
 
 ### From a panel
 
