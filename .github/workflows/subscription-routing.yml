@@ -1,0 +1,59 @@
+name: Subscription routing
+
+on:
+  push:
+    branches: [ci/subscription-routing]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: subscription-routing-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: github.repository == 'grixan482/ghostlane'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            name: Routing tests
+          - runner: macos-latest
+            name: iOS Kotlin
+    runs-on: ${{ matrix.runner }}
+    name: ${{ matrix.name }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test routing and subscription profiles
+        if: runner.os == 'Linux'
+        run: |
+          ./gradlew :sharedUI:jvmTest --stacktrace \
+            --tests '*Routing*Test' \
+            --tests '*OlcrtcDirectRulesTest' \
+            --tests '*XrayConfigIosCoreTest'
+      - name: Report test results
+        if: always() && runner.os == 'Linux'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          for report in sorted(Path("sharedUI/build/test-results/jvmTest").glob("TEST-*.xml")):
+              suite = ElementTree.parse(report).getroot()
+              print(suite.get("name"), "tests", suite.get("tests"), "failures", suite.get("failures"),
+                    "errors", suite.get("errors"), "skipped", suite.get("skipped"))
+          PY
+      - name: Compile the iOS target
+        if: runner.os == 'macOS'
+        run: |
+          xcodebuild -version
+          ./gradlew :sharedUI:compileKotlinIosArm64 --stacktrace
