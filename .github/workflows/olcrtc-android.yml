@@ -1,0 +1,26 @@
+name: Mobile routing Android
+on:
+  push:
+    branches: [ci/olcrtc-android]
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: github.repository == 'grixan482/ghostlane'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - name: Install Android API 37
+        run: sdkmanager "platforms;android-37"
+      - name: Compile the Android shared UI and VPN service
+        run: ./gradlew :sharedUI:compileAndroidMain --stacktrace
