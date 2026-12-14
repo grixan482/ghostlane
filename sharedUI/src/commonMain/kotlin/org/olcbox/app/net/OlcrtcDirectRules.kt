@@ -34,7 +34,9 @@ object OlcrtcDirectRules {
         val fallback = forRouting(routing)
         if (routing !is Routing.RuleBased) return fallback
         val custom = routing.custom
-        if (custom.block.isEmpty() && (custom.tunnel.isEmpty() || fallback.isEmpty())) return fallback
+        // The legacy list can lose every bypass when each has a tunnel exception.
+        val hasDirect = custom.direct.isNotEmpty() || routing.policy is Routing.Policy.Bypass
+        if (custom.block.isEmpty() && (custom.tunnel.isEmpty() || !hasDirect)) return fallback
         return buildString {
             fun rule(line: String) { append("#@olc-v1 ").appendLine(line) }
             if (routing.policy is Routing.Policy.Bypass) {
