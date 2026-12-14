@@ -355,6 +355,7 @@
     <string name="routing_iran_summary">مقصدهای ایرانی و شبکهٔ محلی شما مستقیم وصل می‌شوند. بقیهٔ ترافیک از VPN می‌رود.</string>
     <string name="routing_iran_title">ایران مستقیم</string>
     <string name="routing_lists_note">فهرست‌های سایت و IP منطقه‌ای درون برنامه است و بدون اینترنت کار می‌کند. مقصدهای محلی مستقیم وصل می‌شوند؛ بقیهٔ ترافیک و DNS از VPN می‌روند. تغییر آن، تونل را دوباره وصل می‌کند.</string>
+    <string name="routing_provider_block">قوانین مسدودسازی (نیازمند هستهٔ Rust): %1$d</string>
     <string name="routing_provider_direct">قوانین مستقیم: %1$d</string>
     <string name="routing_provider_dropped">%1$d قانون در اینجا دنبال نمی‌شود</string>
     <string name="routing_provider_mode">حالت: %1$s</string>

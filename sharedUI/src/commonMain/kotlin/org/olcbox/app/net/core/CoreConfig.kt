@@ -76,7 +76,6 @@ object CoreConfig {
             "Bypass Russia on the Rust core carries its lists inline: pass XrayGeodata.lists()"
         }
         val plan = rules?.let { RulePlan(it, geodata.takeIf { _ -> it.policy is Routing.Policy.Bypass }) }
-        val directResolver = rules?.let { CoreDns.directResolverAddress(it.directDns) }
 
         return buildJsonObject {
             // xray-rust reads no `log`: the embedding decides where its lines
@@ -86,21 +85,14 @@ object CoreConfig {
                 put("loglevel", if (verboseLogs) "debug" else "warning")
                 put("access", "none")
             }
-            putDns(directResolver)
+            putDns(plan?.directResolver)
             putJsonArray("inbounds") { addSocksInbound(socksPort, login) }
             putJsonArray("outbounds") {
                 addJsonObject {
                     put("tag", LINE)
                     with(line) { putOutbound(spec) }
                 }
-                // No settings: a name handed here is resolved through
-                // `dns.servers`, which under the rules is dns-direct alone.
-                if (plan != null) addJsonObject { put("tag", "direct"); put("protocol", "freedom") }
-                if (blockedOnly) {
-                    addBlockedOnlyDnsOutbound(requireNotNull(directResolver), requireNotNull(plan))
-                } else {
-                    addDnsOutbound(directResolver, plan)
-                }
+                addRuleOutbounds(plan)
             }
             if (blockedOnly) putBlockedOnlyRouting(requireNotNull(plan)) else putRouting(plan)
         }.toString()

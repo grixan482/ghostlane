@@ -176,6 +176,7 @@ object XrayRustSurface {
 
     /** The outbounds every config may hold beside its line. */
     private val SHARED_PROTOCOLS: Map<String, SurfaceCheck> = mapOf(
+        "blackhole" to fields(emptySet()),
         "freedom" to fields(FREEDOM),
         "dns" to DNS_OUTBOUND_SETTINGS,
     )

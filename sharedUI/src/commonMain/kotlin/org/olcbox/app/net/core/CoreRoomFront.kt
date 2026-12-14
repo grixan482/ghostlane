@@ -74,7 +74,7 @@ internal object CoreRoomFront {
         val rules = CoreRouting.effective(routing) as? Routing.RuleBased ?: return null
         if (rules.policy == Routing.Policy.BlockedOnly && !refilterDat) return CoreConfig.BLOCKED_ONLY_REFUSAL
         return try {
-            CoreDns.directResolverAddress(rules.directDns)
+            if (rules.hasDirect) CoreDns.directResolverAddress(rules.directDns)
             null
         } catch (e: IllegalArgumentException) {
             e.message ?: "the Rust core cannot name the resolver for what goes direct"
@@ -108,7 +108,6 @@ internal object CoreRoomFront {
             "a bypass in front of a room carries its region's lists inline: pass XrayGeodata.lists(region)"
         }
         val rulePlan = rules?.let { RulePlan(it, geodata.takeIf { _ -> it.policy is Routing.Policy.Bypass }) }
-        val directResolver = rules?.let { CoreDns.directResolverAddress(it.directDns) }
 
         val written = buildJsonObject {
             // As CoreConfig.build writes it: no access log, which would name
@@ -117,7 +116,7 @@ internal object CoreRoomFront {
                 put("loglevel", if (verboseLogs) "debug" else "warning")
                 put("access", "none")
             }
-            putDns(directResolver)
+            putDns(rulePlan?.directResolver)
             putJsonArray("inbounds") { addInbounds(plan) }
             putJsonArray("outbounds") {
                 addJsonObject {
@@ -130,12 +129,7 @@ internal object CoreRoomFront {
                         put("pass", roomLogin.password)
                     }
                 }
-                if (rulePlan != null) addJsonObject { put("tag", "direct"); put("protocol", "freedom") }
-                if (blockedOnly) {
-                    addBlockedOnlyDnsOutbound(requireNotNull(directResolver), requireNotNull(rulePlan))
-                } else {
-                    addDnsOutbound(directResolver, rulePlan)
-                }
+                addRuleOutbounds(rulePlan)
             }
             if (blockedOnly) putBlockedOnlyRouting(requireNotNull(rulePlan)) else putRouting(rulePlan)
         }

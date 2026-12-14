@@ -7,6 +7,7 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.data.model.RouteAction
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.XrayConfig
@@ -117,23 +118,27 @@ internal fun JsonArrayBuilder.addDnsOutbound(directResolver: String?, plan: Rule
             }
             putJsonArray("rules") {
                 if (plan != null) {
-                    // The user's own rules ahead of the region's: a direct name is asked of the
-                    // network, every type; a tunnel name is answered as every name the lists
-                    // leave to the tunnel, even when the region's list holds it: a fake A (AAAA
-                    // empty) and every other type through the line, nothing asked of the
-                    // network. (`hijack` answers A and AAAA only and returns its rCode for the
-                    // rest, so the forward comes first; HTTPS stays refused, as for every name.)
-                    // Under Global no tunnel rule: unclaimed names are the tunnel's already.
-                    names("direct", plan.directNames)
-                    if (plan.policy != Routing.Policy.Tunnel && plan.tunnelNames.isNotEmpty()) {
-                        addJsonObject {
-                            put("action", "forward")
-                            put("qType", CoreDns.QTYPES_FORWARDED)
-                            putJsonArray("domain") { plan.tunnelNames.forEach { add(it) } }
-                            put("address", XrayConfig.REMOTE_DNS_SERVER); put("port", 53)
-                            put("outboundTag", CoreConfig.LINE)
+                    // Global already tunnels unmatched names. An explicit proxy rule still
+                    // matters if a later direct or block group could claim the same name.
+                    val lastOther = plan.groups.indexOfLast { it.action != RouteAction.Proxy && it.names.isNotEmpty() }
+                    for ((index, group) in plan.groups.withIndex()) {
+                        if (group.names.isEmpty()) continue
+                        when (group.action) {
+                            RouteAction.Direct -> names("direct", group.names)
+                            RouteAction.Block -> names("return", group.names, CoreDns.RCODE_REFUSED)
+                            RouteAction.Proxy -> {
+                                if (plan.policy == Routing.Policy.Tunnel && index > lastOther) continue
+                                // Forward other types before hijack answers A/AAAA and refuses HTTPS.
+                                addJsonObject {
+                                    put("action", "forward")
+                                    put("qType", CoreDns.QTYPES_FORWARDED)
+                                    putJsonArray("domain") { group.names.forEach { add(it) } }
+                                    put("address", XrayConfig.REMOTE_DNS_SERVER); put("port", 53)
+                                    put("outboundTag", CoreConfig.LINE)
+                                }
+                                names("hijack", group.names, CoreDns.RCODE_REFUSED)
+                            }
                         }
-                        names("hijack", plan.tunnelNames, CoreDns.RCODE_REFUSED)
                     }
                     plan.lists?.let { names("direct", it.domains) }
                 }
