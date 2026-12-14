@@ -511,7 +511,7 @@ class IosVpnManager(
                 // is loopback between hev and the engine, so it is fixed, like
                 // the core's.
                 val settings = _socksProxySettings.value.copy(port = XrayConfig.XRAY_SOCKS_PORT)
-                val directRules = OlcrtcDirectRules.forRouting(routing.rules)
+                val directRules = OlcrtcDirectRules.forMobile(routing.rules)
                 IosPacketTunnelStartRequest(
                     coreConfig = null,
                     olcrtc = location.startRequest(

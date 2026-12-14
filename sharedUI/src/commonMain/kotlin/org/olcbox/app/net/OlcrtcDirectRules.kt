@@ -26,6 +26,37 @@ object OlcrtcDirectRules {
     suspend fun text(region: String): String = text(XrayGeodata.lists(region))
 
     /**
+     * Mobile clients share setDirectRules. Older engines ignore the versioned
+     * comments and get exactly their existing direct list. The new parser
+     * evaluates the annotated groups first, then the plain fallback as direct.
+     */
+    suspend fun forMobile(routing: Routing): String {
+        val fallback = forRouting(routing)
+        if (routing !is Routing.RuleBased) return fallback
+        val custom = routing.custom
+        if (custom.block.isEmpty() && (custom.tunnel.isEmpty() || fallback.isEmpty())) return fallback
+        return buildString {
+            fun rule(line: String) { append("#@olc-v1 ").appendLine(line) }
+            if (routing.policy is Routing.Policy.Bypass) {
+                rule("[direct]")
+                XrayConfig.PRIVATE_RANGES.forEach { rule(it) }
+            }
+            for (group in custom.groups) {
+                rule(when (group.action) {
+                    RouteAction.Direct -> "[direct]"
+                    RouteAction.Proxy -> "[proxy]"
+                    RouteAction.Block -> "[block]"
+                })
+                engineLines(group.rules).forEach { rule(it) }
+            }
+            if (fallback.isNotEmpty()) {
+                if (custom.groups.last().action != RouteAction.Direct) rule("[direct]")
+                append(fallback)
+            }
+        }
+    }
+
+    /**
      * What the engine is handed for [routing]: none under Global; under a bypass its
      * region's rules with the user's own ([text] with custom rules); otherwise only
      * the user's direct rules. The engine takes "these go direct" and nothing else,

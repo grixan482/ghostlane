@@ -35,8 +35,13 @@ the tunnel too.
 
 ## Where it applies
 
-An olcRTC room running without the Rust core accepts only a list of direct
-destinations. It cannot block traffic. If an earlier tunnel or block rule
+Android and iOS send ordered rules to the olcRTC client as `#@olc-v1` lines
+ahead of the direct list. A client that understands them can refuse blocked
+connections and DNS questions and apply tunnel exceptions before a regional
+bypass. The currently pinned room client ignores those lines as comments.
+
+Older olcRTC clients running without a separate routing core accept only direct
+destinations. They cannot block traffic. If an earlier tunnel or block rule
 overlaps a direct rule from the provider, the room leaves that direct rule
 out entirely. Regional lists still have the limitations below.
 
