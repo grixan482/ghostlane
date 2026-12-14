@@ -289,7 +289,7 @@ internal class RustEngineSession(
         waitForSocksPortReleased(port, socksReleaseQuickTimeoutMs)
         if (isLocalSocksPortOpen(port)) error("SOCKS port $port is still in use")
         bindProcessToNetwork(upstream, "Bound to ${getNetName(upstream)}")
-        val directRules = OlcrtcDirectRules.forRouting(routingFor(upstream))
+        val directRules = OlcrtcDirectRules.forMobile(routingFor(upstream))
         addLog("Starting olcRTC (Rust core) provider=${config.bypassProvider}, transport=${config.transport}")
         val keeper = startRustRoomKeeper(backend, config, port)
         backend.startOlc(

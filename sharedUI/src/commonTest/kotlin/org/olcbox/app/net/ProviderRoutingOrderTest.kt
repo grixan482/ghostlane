@@ -1,5 +1,6 @@
 package org.olcbox.app.net
 
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -142,6 +143,37 @@ class ProviderRoutingOrderTest {
         assertEquals(ProviderRoutingPlan.MAX_RULES, plan.block.size)
         assertTrue(plan.direct.isEmpty())
         assertEquals(1, plan.dropped)
+    }
+
+    @Test fun aMobileRoomGetsOrderedGroupsAndOlderClientsReadTheSameBypasses() = runTest {
+        val plan = read(
+            """{"RouteOrder":"proxy-block-direct","ProxySites":["pay.example.org"],
+                "BlockSites":["ads.example.org"],"DirectSites":["example.org","legacy.test"]}"""
+        )
+        val rules = RoutingSettings().withProviderPlan(plan, on = true).rules()
+        val text = OlcrtcDirectRules.forMobile(rules)
+        assertEquals(
+            "#@olc-v1 [proxy]\n#@olc-v1 domain:pay.example.org\n" +
+                "#@olc-v1 [block]\n#@olc-v1 domain:ads.example.org\n" +
+                "#@olc-v1 [direct]\n#@olc-v1 domain:example.org\n#@olc-v1 domain:legacy.test\n" +
+                "domain:legacy.test\n",
+            text
+        )
+        assertEquals(OlcrtcDirectRules.forRouting(rules), text.lines().filterNot { it.startsWith('#') }.joinToString("\n"))
+        assertEquals("", OlcrtcDirectRules.forMobile(Routing.Global))
+        val own = RoutingSettings(directRules = listOf("own.example"))
+        assertEquals("domain:own.example\n", OlcrtcDirectRules.forMobile(own.rules()))
+    }
+
+    @Test fun aMobileRoomResetsToDirectBeforeTheBundledLists() = runTest {
+        val plan = read("""{"RouteOrder":"direct-proxy-block","BlockSites":["ads.example.ru"]}""")
+        val rules = RoutingSettings(mode = RoutingMode.BypassRussia).withProviderPlan(plan, on = true).rules()
+        val text = OlcrtcDirectRules.forMobile(rules)
+        assertTrue(text.startsWith("#@olc-v1 [direct]\n#@olc-v1 ${XrayConfig.PRIVATE_RANGES.first()}\n"))
+        assertTrue("#@olc-v1 [block]\n#@olc-v1 domain:ads.example.ru\n#@olc-v1 [direct]\n" in text)
+        assertTrue("domain:ru" in text.lines())
+        val blockOnly = RoutingSettings().withProviderPlan(plan, on = true).rules()
+        assertEquals("#@olc-v1 [block]\n#@olc-v1 domain:ads.example.ru\n", OlcrtcDirectRules.forMobile(blockOnly))
     }
 
     @Test fun aRoomWithACoreAppliesTheOrderBeforeTheRegion() {
