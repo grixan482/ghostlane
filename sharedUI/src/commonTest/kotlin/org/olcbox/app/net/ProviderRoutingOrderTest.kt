@@ -165,6 +165,26 @@ class ProviderRoutingOrderTest {
         assertEquals("domain:own.example\n", OlcrtcDirectRules.forMobile(own.rules()))
     }
 
+    @Test fun aMobileRoomKeepsOrderedExceptionsWhenNoLegacyBypassSurvives() = runTest {
+        val plan = read(
+            """{"RouteOrder":"proxy-direct-block",
+                "ProxySites":["pay.example.org"],"DirectSites":["example.org"],
+                "ProxyIp":["203.0.113.128/25"],"DirectIp":["203.0.113.0/24"]}"""
+        )
+        val rules = RoutingSettings().withProviderPlan(plan, on = true).rules()
+        assertEquals(OlcrtcDirectRules.NONE, OlcrtcDirectRules.forRouting(rules))
+        assertEquals(
+            "#@olc-v1 [proxy]\n#@olc-v1 domain:pay.example.org\n#@olc-v1 203.0.113.128/25\n" +
+                "#@olc-v1 [direct]\n#@olc-v1 domain:example.org\n#@olc-v1 203.0.113.0/24\n",
+            OlcrtcDirectRules.forMobile(rules)
+        )
+    }
+
+    @Test fun aMobileRoomWithOnlyTunnelRulesStillNeedsNoList() = runTest {
+        val rules = RoutingSettings(tunnelRules = listOf("pay.example.org")).rules()
+        assertEquals(OlcrtcDirectRules.NONE, OlcrtcDirectRules.forMobile(rules))
+    }
+
     @Test fun aMobileRoomResetsToDirectBeforeTheBundledLists() = runTest {
         val plan = read("""{"RouteOrder":"direct-proxy-block","BlockSites":["ads.example.ru"]}""")
         val rules = RoutingSettings(mode = RoutingMode.BypassRussia).withProviderPlan(plan, on = true).rules()
